@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Employees Vacations Dashboard | Auto-Refresh Every Minute</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .dashboard-container {
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            background: white;
+            border-radius: 28px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.1);
+            overflow-x: auto;
+            padding: 8px 0 20px 0;
+        }
+
+        h2 {
+            margin: 0.5rem 0 0.25rem 0;
+            font-weight: 600;
+            font-size: 1.9rem;
+            color: #1e3c72;
+            letter-spacing: -0.3px;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .refresh-badge {
+            background: #eef2ff;
+            border-radius: 40px;
+            padding: 6px 14px;
+            font-size: 0.85rem;
+            font-weight: normal;
+            color: #1e40af;
+            font-family: monospace;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05);
+        }
+
+        .manual-refresh-btn {
+            background: #1e293b;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            margin-left: 15px;
+            transition: all 0.2s ease;
+        }
+
+        .manual-refresh-btn:hover {
+            background: #2d3a4e;
+            transform: scale(1.02);
+        }
+
+        .last-updated {
+            font-size: 0.8rem;
+            color: #2c3e66;
+            background: #f8fafc;
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 40px;
+            margin-top: 6px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 96%;
+            margin: 0 auto 20px auto;
+            font-size: 0.95rem;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        th {
+            background-color: #1e293b;
+            color: white;
+            font-weight: 600;
+            padding: 14px 10px;
+            font-size: 0.9rem;
+            letter-spacing: 0.3px;
+            border: 1px solid #2d3a4e;
+        }
+
+        td {
+            padding: 12px 8px;
+            border: 1px solid #e2e8f0;
+            transition: background 0.1s ease;
+        }
+
+        /* Vacation row colors */
+        .vac-green {
+            background-color: #e0f2e9 !important;
+            color: #14532d;
+            border-left: 4px solid #22c55e;
+        }
+        .vac-orange {
+            background-color: #ffedd5 !important;
+            color: #9a3412;
+            border-left: 4px solid #f97316;
+        }
+        .vac-red {
+            background-color: #fee2e2 !important;
+            color: #991b1b;
+            border-left: 4px solid #dc2626;
+        }
+
+        tbody tr:hover {
+            filter: brightness(0.97);
+            cursor: default;
+        }
+
+        footer {
+            font-size: 0.7rem;
+            color: #6c757d;
+            margin-top: 20px;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+
+        @media (max-width: 700px) {
+            body {
+                padding: 12px;
+            }
+            th, td {
+                padding: 8px 6px;
+                font-size: 0.8rem;
+            }
+            h2 {
+                font-size: 1.5rem;
+            }
+            .manual-refresh-btn {
+                padding: 4px 12px;
+                font-size: 0.7rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+    <h2 onclick="loadVacationsData(true)">
+        🌴 Employees Vacations Dashboard
+        <span class="refresh-badge">🔄 Auto-refresh every 60 sec</span>
+        <button class="manual-refresh-btn" onclick="event.stopPropagation(); loadVacationsData(true);">⟳ Refresh Now</button>
+    </h2>
+    <div class="last-updated" id="vacationsTimestampLabel">
+        ⏱️ Loading data...
+    </div>
+
+    <div style="overflow-x: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Vacation Type</th>
+                    <th>Start Date</th>
+                    <th>End Date</th>
+                    <th>Vacation Days</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="vacationsData">
+                <tr>
+                    <td colspan="6" style="text-align:center;">⏳ Loading data from Google Sheet...请稍候</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <footer>
+        📌 <strong>Sorting Logic:</strong><br>
+        🟢 <strong>Green (Active)</strong> → Currently on vacation, sorted by remaining days (most urgent first)<br>
+        🟠 <strong>Orange (Upcoming)</strong> → Vacation not started yet, sorted by start date (closest first)<br>
+        🔴 <strong>Red (Expired)</strong> → Vacation已完成, sorted by end date (most recent first)<br>
+        🔄 Data refreshes automatically every 60 seconds. Click the title or button to refresh manually.
+    </footer>
+</div>
+
+<script>
+    // ==================== CONFIGURATION ====================
+    const VACATIONS_URL = "https://opensheet.elk.sh/1XbsiROAfCWoJeoG5PcM0dJ2oEPoRWQsE3VIbceOU2SE/Form Responses 1";
+    
+    // Column names (exact as in Google Sheet)
+    const COL_REQUEST_TYPE = "نوع الطلب | Request Type | درخواست کی قسم";
+    const COL_EMPLOYEE_NAME = "اسم الموظف | Employee Name | ملازم کا نام";
+    const COL_VACATION_TYPE = "نوع الإجازة | Vacation Type | چھٹی کی قسم";
+    const COL_START_DATE = "تاريخ البدء | Start Date | شروع ہونے کی تاریخ";
+    const COL_END_DATE = "تاريخ الانتهاء | End Date | ختم ہونے کی تاریخ";
+    
+    const VACATION_FILTER_VALUE = "إجازة | Vacation | چھٹی";
+    const REFRESH_INTERVAL_MS = 60000;
+
+    // Cache for last successful data
+    let lastSuccessfulData = null;
+    let retryTimeout = null;
+
+    // ==================== HELPER FUNCTIONS ====================
+    function escapeHtml(str) {
+        if (!str) return "";
+        return String(str).replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    function parseDateSafely(dateString) {
+        if (!dateString) return null;
+        let d = new Date(dateString);
+        if (isNaN(d.getTime())) {
+            let cleaned = dateString.replace(/\//g, '-');
+            d = new Date(cleaned);
+            if (isNaN(d.getTime())) {
+                console.warn("Invalid date:", dateString);
+                return null;
+            }
+        }
+        return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    }
+
+    function diffDays(date1, date2) {
+        return Math.round((date2 - date1) / (1000 * 60 * 60 * 24));
+    }
+
+    function formatToDDMMYYYY(date) {
+        if (!date || isNaN(date.getTime())) return "—";
+        const day = date.getDate().toString().padStart(2, '0');
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const year = date.getFullYear();
+        return `${day}/${month}/${year}`;
+    }
+
+    // ==================== MAIN FUNCTION ====================
+    async function loadVacationsData(force = false) {
+        const tbody = document.getElementById("vacationsData");
+        const timestampSpan = document.getElementById("vacationsTimestampLabel");
+        
+        // Don't schedule multiple retries simultaneously
+        if (!force && retryTimeout) {
+            console.log("Retry already scheduled, skipping...");
+            return;
+        }
+        
+        // Show refreshing indicator
+        if (!lastSuccessfulData) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">🔄 Fetching data from Google Sheet...</td></tr>';
+        } else {
+            timestampSpan.innerHTML = `🕒 Retrying... Last successful: ${new Date().toLocaleString()}`;
+        }
+        
+        try {
+            const response = await fetch(VACATIONS_URL);
+            if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+            
+            const data = await response.json();
+            
+            if (!Array.isArray(data) || data.length === 0) {
+                throw new Error("Empty or invalid data from sheet");
+            }
+            
+            // Filter only vacation requests
+            let filtered = data.filter(row => {
+                const reqType = row[COL_REQUEST_TYPE];
+                return reqType && reqType.trim() === VACATION_FILTER_VALUE;
+            });
+            
+            const todayUTC = new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()));
+            
+            let active = [];     // 🟢 GREEN: Currently on vacation
+            let upcoming = [];   // 🟠 ORANGE: Not started yet
+            let expired = [];    // 🔴 RED: Already finished
+            
+            for (let row of filtered) {
+                const startRaw = row[COL_START_DATE];
+                const endRaw = row[COL_END_DATE];
+                if (!startRaw || !endRaw) continue;
+                
+                const startDate = parseDateSafely(startRaw);
+                const endDate = parseDateSafely(endRaw);
+                if (!startDate || !endDate) continue;
+                
+                // Calculate vacation days
+                let vacationDays = diffDays(startDate, endDate) + 1;
+                if (vacationDays < 0) vacationDays = 0;
+                
+                // Calculate remaining days (only relevant for active vacations)
+                let remaining = diffDays(todayUTC, endDate);
+                
+                let colorClass = "";
+                let statusText = "";
+                
+                // Determine status based on dates
+                if (startDate > todayUTC) {
+                    // Upcoming vacation - ORANGE
+                    colorClass = "vac-orange";
+                    let daysUntilStart = diffDays(todayUTC, startDate);
+                    statusText = `📅 Starts in ${daysUntilStart} day${daysUntilStart !== 1 ? 's' : ''}`;
+                } 
+                else if (endDate < todayUTC) {
+                    // Expired - RED
+                    colorClass = "vac-red";
+                    let daysExpired = diffDays(endDate, todayUTC);
+                    statusText = `✓ Ended ${daysExpired} day${daysExpired !== 1 ? 's' : ''} ago`;
+                } 
+                else {
+                    // Active - GREEN
+                    colorClass = "vac-green";
+                    if (remaining === 0) {
+                        statusText = "🏖️ Ends today";
+                    } else {
+                        statusText = `🏖️ ${remaining} day${remaining !== 1 ? 's' : ''} remaining`;
+                    }
+                }
+                
+                const employeeName = row[COL_EMPLOYEE_NAME] || "N/A";
+                const vacationType = row[COL_VACATION_TYPE] || "—";
+                
+                const vacationObj = {
+                    name: employeeName,
+                    type: vacationType,
+                    start: startDate,
+                    end: endDate,
+                    vacationDays: vacationDays,
+                    remaining: remaining,
+                    class: colorClass,
+                    statusText: statusText,
+                    startTimestamp: startDate.getTime(),
+                    endTimestamp: endDate.getTime()
+                };
+                
+                if (colorClass === "vac-green") {
+                    active.push(vacationObj);
+                } else if (colorClass === "vac-orange") {
+                    upcoming.push(vacationObj);
+                } else {
+                    expired.push(vacationObj);
+                }
+            }
+            
+            // SORTING RULES:
+            // 🟢 Green (Active): sort by Remaining Days ascending (most urgent first)
+            active.sort((a, b) => a.remaining - b.remaining);
+            
+            // 🟠 Orange (Upcoming): sort by Start Date ascending (closest upcoming first)
+            upcoming.sort((a, b) => a.startTimestamp - b.startTimestamp);
+            
+            // 🔴 Red (Expired): sort by End Date descending (most recently expired first)
+            expired.sort((a, b) => b.endTimestamp - a.endTimestamp);
+            
+            // Combine in order: GREEN first, then ORANGE, then RED
+            const sortedData = [...active, ...upcoming, ...expired];
+            
+            // Cache successful data
+            lastSuccessfulData = sortedData;
+            
+            // Clear any pending retry
+            if (retryTimeout) {
+                clearTimeout(retryTimeout);
+                retryTimeout = null;
+            }
+            
+            // Generate HTML rows
+            let htmlRows = "";
+            for (let rec of sortedData) {
+                htmlRows += `
+                    <tr class="${rec.class}">
+                        <td>${escapeHtml(rec.name)}</td>
+                        <td>${escapeHtml(rec.type)}</td>
+                        <td>${formatToDDMMYYYY(rec.start)}</td>
+                        <td>${formatToDDMMYYYY(rec.end)}</td>
+                        <td style="text-align:center;">${rec.vacationDays}</td>
+                        <td style="text-align:center; font-weight:500;">${escapeHtml(rec.statusText)}</td>
+                    </tr>
+                `;
+            }
+            
+            if (htmlRows === "") {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">📭 No vacation requests found</td></tr>';
+            } else {
+                tbody.innerHTML = htmlRows;
+            }
+            
+            timestampSpan.innerHTML = `🕒 Last updated: ${new Date().toLocaleString()} — ${sortedData.length} vacations | 🟢 Active: ${active.length} | 🟠 Upcoming: ${upcoming.length} | 🔴 Expired: ${expired.length}`;
+            
+        } catch (error) {
+            console.error("Fetch error:", error);
+            
+            // Show error but keep last successful data if available
+            if (lastSuccessfulData && lastSuccessfulData.length > 0) {
+                // Display cached data
+                let htmlRows = "";
+                for (let rec of lastSuccessfulData) {
+                    htmlRows += `
+                        <tr class="${rec.class}">
+                            <td>${escapeHtml(rec.name)}</td>
+                            <td>${escapeHtml(rec.type)}</td>
+                            <td>${formatToDDMMYYYY(rec.start)}</td>
+                            <td>${formatToDDMMYYYY(rec.end)}</td>
+                            <td style="text-align:center;">${rec.vacationDays}</td>
+                            <td style="text-align:center; font-weight:500;">${escapeHtml(rec.statusText)}</td>
+                        </tr>
+                    `;
+                }
+                tbody.innerHTML = htmlRows;
+                timestampSpan.innerHTML = `⚠️ Using cached data - Last successful: ${new Date().toLocaleString()} | 🔄 Retrying in 30 seconds...`;
+            } else {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; background:#ffe6e6;">❌ Failed to load data. Please check:<br>1. Sheet is public (Anyone with link can view)<br>2. Column names match exactly<br>🔄 Retrying automatically...</td></tr>';
+                timestampSpan.innerHTML = `⚠️ Error at ${new Date().toLocaleTimeString()} — retrying soon`;
+            }
+            
+            // Schedule retry after 30 seconds
+            if (retryTimeout) clearTimeout(retryTimeout);
+            retryTimeout = setTimeout(() => {
+                retryTimeout = null;
+                loadVacationsData(true);
+            }, 30000);
+        }
+    }
+    
+    // ==================== START AUTO REFRESH ====================
+    // Initial load
+    loadVacationsData();
+    
+    // Set up automatic refresh every minute
+    const intervalId = setInterval(() => {
+        loadVacationsData();
+    }, REFRESH_INTERVAL_MS);
+    
+    // Cleanup interval on page unload
+    window.addEventListener('beforeunload', () => {
+        if (intervalId) clearInterval(intervalId);
+        if (retryTimeout) clearTimeout(retryTimeout);
+    });
+</script>
+</body>
+</html>
